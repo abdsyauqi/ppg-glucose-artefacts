@@ -13,6 +13,7 @@ morphological feature analysis with independent-dataset replication*.
 | `scripts/02_within_dataset.py` | Correlations (pooled and repeated-measures), variance components, LOSO, within-subject and temporally held-out models, honest correlations and feature stability with permutation nulls |
 | `scripts/03_cross_dataset.py` | Cross-dataset transfer and pooled LOSO over 47 subjects |
 | `scripts/04_subgroup.py` | Subject-level subgroup analysis |
+| `scripts/07_revision2.py`, `07b_nested_ci.py`, `07c_median_baseline.py`, `08_table_s4.py` | Confidence intervals for Figures 2 and 3, nested LOSO with hyperparameter tuning, training-median baseline, minimum detectable correlation |
 | `scripts/05_figures.py`, `06_tables.py` | Figures 2 to 7 and supplementary tables |
 | `features/` | Extracted feature tables for both datasets |
 | `results/` | All numerical results (JSON) and generated LaTeX tables |

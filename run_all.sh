@@ -15,5 +15,13 @@ python 02b_merge.py
 # 3-6. cross-dataset, subgroups, figures, tables
 python 03_cross_dataset.py
 python 04_subgroup.py
+# second revision: CIs for figures 2-3, nested LOSO, detectable effects, median baseline
+for ds in must stuba; do
+  for st in varci corrci power; do python 07_revision2.py $st $ds 1000; done
+  python 07_revision2.py nested $ds 0
+done
+python 07b_nested_ci.py
+python 07c_median_baseline.py
+python 08_table_s4.py
 for f in 2 3 4 5 6 7; do python 05_figures.py $f; done
 python 06_tables.py
