@@ -26,41 +26,57 @@ MORPH = ['hr_bpm', 'ibi_mean', 'ibi_std', 'ibi_rmssd', 'sys_amp', 'dias_amp', 'd
 which = sys.argv[1]
 
 if which == '2':
-    fig, axes = plt.subplots(1, 2, figsize=(10, 5.2), sharey=True)
-    order = MORPH[::-1]
-    for ax, R, name, col in [(axes[0], RM, 'MUST', CM), (axes[1], RS, 'STU-BA', CS)]:
+    # Points with 95% CI. Pooled Pearson: cluster bootstrap over subjects (07_revision2.py corrci);
+    # repeated-measures r: CI from pingouin.rm_corr.
+    fig, axes = plt.subplots(1, 2, figsize=(10, 5.6), sharey=True)
+    order = MORPH[::-1]; yy = np.arange(len(order))
+    for ax, R, ds, name, col in [(axes[0], RM, 'must', 'MUST', CM), (axes[1], RS, 'stuba', 'STU-BA', CS)]:
         c = {x['feature']: x for x in R['corr']}
-        yy = np.arange(len(order))
-        ax.barh(yy + 0.2, [c[f]['r_pooled'] for f in order], 0.38, color='0.7', label='Pooled Pearson')
-        rm = [c[f]['r_rm'] for f in order]
-        lo = [c[f]['r_rm'] - c[f]['ci_rm'][0] for f in order]; hi = [c[f]['ci_rm'][1] - c[f]['r_rm'] for f in order]
-        ax.barh(yy - 0.2, rm, 0.38, color=col, label='Repeated-measures r', xerr=[lo, hi],
-                error_kw=dict(lw=0.8, capsize=2))
+        P = json.load(open(f'{ROOT}/results/{ds}_revision2_corrci.json'))
+        for i in range(0, len(order), 2): ax.axhspan(i - 0.5, i + 0.5, color='0.95', zorder=0)
+        pr = np.array([P[f]['r_pooled'] for f in order]); pci = np.array([P[f]['ci'] for f in order])
+        ax.errorbar(pr, yy + 0.17, xerr=[pr - pci[:, 0], pci[:, 1] - pr], fmt='o', ms=4.5, mfc='white', mec='0.45',
+                    ecolor='0.55', elinewidth=1, capsize=2, label='Pooled Pearson $r$ (cluster bootstrap CI)')
+        rm = np.array([c[f]['r_rm'] for f in order]); rci = np.array([c[f]['ci_rm'] for f in order])
+        ax.errorbar(rm, yy - 0.17, xerr=[rm - rci[:, 0], rci[:, 1] - rm], fmt='s', ms=4.5, color=col,
+                    elinewidth=1.2, capsize=2, label='Repeated-measures $r$')
         for i, f in enumerate(order):
-            if c[f]['p_rm'] < 0.05: ax.text(max(rm[i], 0) + 0.32, i - 0.2, '*', va='center', fontsize=12)
-        ax.axvline(0, color='k', lw=0.8); ax.set_xlim(-0.7, 0.7); ax.set_xlabel('Correlation with BGL')
-        ax.set_title(f'{name}'); ax.set_yticks(yy); ax.set_yticklabels([f.rstrip('_') for f in order])
-        ax.legend(loc='lower right', frameon=False)
-    plt.tight_layout(); plt.savefig(f'{OUT}/fig2_correlations.pdf'); plt.savefig(f'{OUT}/fig2_correlations.png')
+            if c[f]['p_rm'] < 0.05: ax.text(rci[i, 1] + 0.03, i - 0.17, '*', va='center', ha='left', fontsize=12)
+        ax.axvline(0, color='k', lw=0.8); ax.set_xlim(-0.7, 0.7); ax.set_ylim(-0.6, len(order) - 0.4)
+        ax.set_xlabel('Correlation with BGL'); ax.set_title(name)
+        ax.set_yticks(yy); ax.set_yticklabels([f.rstrip('_') for f in order]); ax.tick_params(axis='y', length=0)
+    h1, l1 = axes[0].get_legend_handles_labels(); h2, l2 = axes[1].get_legend_handles_labels()
+    fig.legend([h1[0], h1[1], h2[1]], [l1[0], 'Repeated-measures $r$, MUST (95% CI)', 'Repeated-measures $r$, STU-BA (95% CI)'],
+               loc='lower center', ncol=3, frameon=False, fontsize=9)
+    plt.tight_layout(rect=(0, 0.06, 1, 1))
+    plt.savefig(f'{OUT}/fig2_correlations.pdf'); plt.savefig(f'{OUT}/fig2_correlations.png')
 
 if which == '3':
-    fig, ax = plt.subplots(figsize=(8, 4.2))
+    # Points with 95% CI for every quantity (07_revision2.py varci). OLS quantities and marginal R2:
+    # delete-one-subject jackknife; ICC: cluster bootstrap (the jackknife is degenerate at the zero boundary).
+    # Intervals of quantities that cannot be negative are truncated at zero.
+    fig, ax = plt.subplots(figsize=(8.4, 4.4))
+    keys = ['unique_subject', 'adjR2_subject', 'ICC', 'unique_ppg', 'adjR2_ppg', 'R2_marginal']
+    nonneg = {'unique_subject', 'ICC', 'unique_ppg', 'R2_marginal'}
     labels = ['OLS unique\n(subject)', 'Adjusted $R^2$\n(subject)', 'ICC\n(subject)', 'OLS unique\n(PPG)',
               'Adjusted $R^2$\n(PPG)', 'Marginal $R^2$\n(PPG, mixed)']
-    def vals(R):
-        v = R['vardecomp_ols']; m = R['mixed']
-        return [v['unique_subject'], v['adjR2_subject'], m['ICC'], v['unique_ppg'], v['adjR2_ppg'], m['R2_marginal']]
-    x = np.arange(len(labels))
-    for off, R, name, col in [(-0.2, RM, 'MUST', CM), (0.2, RS, 'STU-BA', CS)]:
-        v = vals(R)
-        ax.bar(x + off, v, 0.38, color=col, label=name)
-        ci = R['mixed']['ICC_CI95']
-        ax.errorbar(x[2] + off, v[2], yerr=[[v[2] - ci[0]], [ci[1] - v[2]]], color='k', capsize=3, lw=1)
-        for xi, vi in zip(x + off, v):
-            ax.text(xi, vi + (0.012 if vi >= 0 else -0.04), f'{vi:.2f}', ha='center', fontsize=8)
+    x = np.arange(len(keys))
+    for off, ds, name, col, mk in [(-0.14, 'must', 'MUST', CM, 'o'), (0.14, 'stuba', 'STU-BA', CS, 's')]:
+        V = json.load(open(f'{ROOT}/results/{ds}_revision2_varci.json'))
+        est = np.array([V[k]['est'] for k in keys])
+        ci = np.array([V[k]['ci_cluster_bootstrap'] if k == 'ICC' else V[k]['ci'] for k in keys])
+        for j, k in enumerate(keys):
+            if k in nonneg: ci[j, 0] = max(ci[j, 0], 0.0)
+        ax.errorbar(x + off, est, yerr=[est - ci[:, 0], ci[:, 1] - est], fmt=mk, ms=6, color=col, mec='k', mew=0.5,
+                    elinewidth=1.3, capsize=3, label=name, zorder=3)
+        for xi, e in zip(x + off, est):
+            ax.text(xi + (0.10 if off > 0 else -0.10), e, f'{e:.2f}', ha='left' if off > 0 else 'right',
+                    va='center', fontsize=8)
     ax.axhline(0, color='k', lw=0.8); ax.axvline(2.5, color='0.6', ls=':', lw=1)
+    ax.text(1, 0.66, 'Subject identity', ha='center', fontsize=9, color='0.3')
+    ax.text(4, 0.66, 'PPG features', ha='center', fontsize=9, color='0.3')
     ax.set_xticks(x); ax.set_xticklabels(labels); ax.set_ylabel('Proportion of BGL variance')
-    ax.legend(frameon=False); ax.set_ylim(-0.25, 0.45)
+    ax.set_ylim(-0.62, 0.72); ax.set_xlim(-0.5, 5.5); ax.legend(frameon=False, loc='lower right')
     plt.tight_layout(); plt.savefig(f'{OUT}/fig3_variance.pdf'); plt.savefig(f'{OUT}/fig3_variance.png')
 
 if which == '4':
